@@ -1,3 +1,6 @@
+
+use object::{Object, ObjectSection, ObjectSymbol};
+
 pub struct ImmArgs {
     pub imm: u16,
     pub rs1: u8,
@@ -71,7 +74,10 @@ impl Cpu {
                     0 => Instruction::Sb(rs2 as u8, imm as u16, rs1 as u8),
                     _ => todo!(),
                 }
-            }
+            },
+            0b1110011 => {
+                Instruction::Ecall
+            },
             _ => todo!(),
         }
     }
@@ -82,7 +88,14 @@ impl Cpu {
                 let rs1 = self.regs.get(rs1);
                 let rd = self.regs.get_mut(rd);
 
-                let val = (rs1 as u16) + imm;
+                let temp = (imm as i16) << 4;
+                let msb = temp >> 15 & 1;
+    
+            
+                let imm_signed = if msb == 0 { imm as i16 } else { temp >> 4 };
+                println!("{imm_signed}");
+
+                let val = ((rs1 as i16).wrapping_add(imm_signed)) as u16;
 
                 *rd = (*rd & !0xFFFF) | (val & 0xFFFF) as u64;
             }
@@ -91,6 +104,8 @@ impl Cpu {
                 let to_write = self.regs.get(rs1);
                 
                 let index = to_write as usize + offset as usize;
+
+                if index == 0 { panic!("Invalid write!"); }
 
                 if index <= self.mem.len() {
                     self.mem[index] = val as u8;
@@ -101,12 +116,23 @@ impl Cpu {
                 let to_write = self.regs.get(rs1);
                 
                 let index = to_write as usize + offset as usize;
+
+                if index == 0 { panic!("Invalid read!"); }
+
                 let rd = self.regs.get_mut(rd);
 
 
                 if index <= self.mem.len() {
                     *rd = self.mem[index] as u64;
                 }
+            },
+            Instruction::Ecall => {
+                for i in self.mem.iter().skip(1) {
+                    if *i == 0 { break; }
+                    print!("{}", *i as char);
+                }    
+
+                println!();
             },
         }
     }
@@ -177,20 +203,29 @@ type ImmU16 = u16;
 pub enum Instruction {
     Addi(Rd, Rs1, ImmU16),
     Sb(Rs2, ImmU16, Rs1),
-    Lb(Rd, ImmU16, Rs1)
+    Lb(Rd, ImmU16, Rs1),
+    Ecall,
 }
 
-fn main() {
-    let mut cpu = Cpu::new(vec![
-        0b00000000000100000000010100010011, // addi a0, zero, 1
-        0b00000000000000000000010110010011, // addi a1, zero, 0
-        0b00000000101001011000000000100011, // sb a0, 0(a1)
-        0b00000000000001011000011000000011, // lb a2, 0(a1)
-    ]);
+fn main() { 
+    let bin = std::fs::read("main").unwrap(); 
+    let file = object::File::parse(&*bin).unwrap();
+    let section = file.section_by_name(".text").unwrap();
+    let data = section.data().unwrap();
+ 
+    let u32_data = data.chunks_exact(4).fold(vec![], |mut acc, val| {
+        let v = u32::from_le_bytes(val.try_into().unwrap()); 
+        acc.push(v);
+        acc
+    });
+
+    for i in u32_data.clone() {
+        //println!("{:x}", i);
+    }
+    
+    let mut cpu = Cpu::new(u32_data);
 
     cpu.run();
-
-    println!("{:?}", &cpu.mem[0..15]);
 
     println!("{:?}", cpu.regs);
 }
