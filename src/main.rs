@@ -1,8 +1,9 @@
 mod cpu;
+mod vmem;
 
 use object::{Object, ObjectSection};
 use clap::Parser;
-use crate::cpu::Cpu;
+use crate::{cpu::Cpu, vmem::{page_4kib_write, page_walk, PageTable, Pte, VirtAddr}};
 
 #[derive(Parser)]
 pub struct Args {
@@ -13,6 +14,25 @@ pub struct Args {
 }
 
 fn main() { 
+    let mut level_2_page_table = PageTable::new();
+    let mut level_1_page_table = PageTable::new();
+    let mut level_0_page_table = PageTable::new();
+
+let vpn2: u64 = 5;
+let vpn1: u64 = 3;
+let vpn0: u64 = 0;
+let offset: u64 = 7;
+    let v_addr = (vpn2 << 30) | (vpn1 << 21) | (vpn0 << 12) | offset;
+
+    let v_addr = VirtAddr(v_addr);
+
+
+    page_4kib_write(v_addr, 0x9000, &mut level_2_page_table, &mut level_1_page_table, &mut level_0_page_table);
+
+    println!("{:X}", page_walk(v_addr, &level_2_page_table, &level_1_page_table, &level_0_page_table));
+
+    panic!();
+
     let args = Args::parse();
     
 
